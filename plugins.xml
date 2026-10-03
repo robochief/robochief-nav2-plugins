@@ -1,0 +1,5 @@
+<library path="robochief_nav2_plugins">
+  <class type="robochief_nav2_plugins::SE2PathTracker" base_class_type="nav2_core::Controller">
+    <description>Tracks a path in x, y AND yaw, with uniform (direction-preserving) speed scaling. For holonomic bodies whose heading matters, e.g. a formation carrying a payload along a Smac lattice path.</description>
+  </class>
+</library>
