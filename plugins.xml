@@ -2,4 +2,10 @@
   <class type="robochief_nav2_plugins::SE2PathTracker" base_class_type="nav2_core::Controller">
     <description>Tracks a path in x, y AND yaw, with uniform (direction-preserving) speed scaling. For holonomic bodies whose heading matters, e.g. a formation carrying a payload along a Smac lattice path.</description>
   </class>
+  <class type="robochief_nav2_plugins::TrajectoryController" base_class_type="nav2_core::Controller">
+    <description>wp_follower's executor: re-times the path under the robot's limits, ff + P on P(t), slows the reference clock before obstacles.</description>
+  </class>
+  <class type="robochief_nav2_plugins::SplinePlanner" base_class_type="nav2_core::GlobalPlanner">
+    <description>grid_planner: A* on the costmap's distance field, line-of-sight pruning, Catmull-Rom spline checked for clearance.</description>
+  </class>
 </library>

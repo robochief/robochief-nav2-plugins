@@ -1,6 +1,15 @@
 # robochief_nav2_plugins
 
-Nav2 plugins for robochief formations.
+Nav2 plugins for RoboChief robots and formations. ROS 2 Humble.
+
+| plugin | type | for |
+|---|---|---|
+| `SE2PathTracker` | controller | formations: x, y and yaw along a Smac lattice path |
+| `TrajectoryController` | controller | single kiwi-drive robots: `wp_follower` as a Nav2 controller |
+| `SplinePlanner` | global planner | `grid_planner` as a Nav2 planner |
+| `ViconLayer` | costmap layer | Vicon obstacles from `vicon_obstacles.py` |
+
+Bringup, parameters and the sim / FMS fleet harness: `robochief-nav2` (it imports this repo as a submodule).
 
 ## SE2PathTracker (`robochief_nav2_plugins::SE2PathTracker`, nav2_core::Controller)
 
@@ -30,4 +39,50 @@ with. MPPI / RPP / DWB treat the path heading as a hint.
 | `collision_footprint` | "" | footprint string for the collision check |
 
 Used by `robochief_formation` (`formation_nav2.launch.py`, `formation_two_rooms.launch.py`).
-ROS 2 Humble.
+
+## TrajectoryController (`robochief_nav2_plugins::TrajectoryController`, nav2_core::Controller)
+
+`robochief-ros2-control`'s `wp_follower` executor as a Nav2 controller.
+
+- `setPlan` simplifies the path (Douglas-Peucker, `simplify_tolerance`) to waypoints and re-times it
+  under the robot's limits: centripetal Catmull-Rom, heading spline, speed caps from v / grip / yaw rate
+  / yaw acceleration / every wheel, jerk box filter. This is `path_trajectory.py` ported to C++
+  (`src/trajectory.cpp`); `test/compare_python.py` checks the two match (0.0 mm on its cases).
+- A new path while driving continues from the reference's pose and speed, so a route that grows
+  (FMS order updates) does not make the reference jump.
+- `computeVelocityCommands`: world-frame `vel_ff_scale·v + accel_ff_tau·a + kp_pos·e`, heading
+  `wz + kp_heading·e_yaw`. The error is taken against the reference at the pose's stamp (Vicon delay).
+- Avoidance: the reference clock slows where the path ahead comes within `stop_clearance` of a lethal
+  cell (exact distance field), at most as fast as the robot can brake; the slowdown is fed forward.
+  Blocked for `block_timeout`, a tracking error above `max_tracking_error`, or not settled within
+  `settle_time` throws `PlannerException`, so the behaviour tree can re-plan.
+
+| parameter | default | |
+|---|---|---|
+| `max_linear_vel` / `max_linear_acc` / `max_linear_dec` | 2.0 / 3.0 / 0 | m/s, m/s², 0 = acc |
+| `max_angular_vel` / `max_angular_acc` | 3.0 / 6.0 | rad/s, rad/s² |
+| `max_wheel_vel` | 150 | rad/s |
+| `jerk_smooth` | 0.15 | s box filter on the speed |
+| `kp_pos` / `kp_heading` | 1.5 / 2.0 | |
+| `vel_ff_scale` / `accel_ff_tau` | 1.0 / 0.25 | |
+| `max_tracking_error` / `settle_time` | 0.5 / 2.0 | m, s |
+| `simplify_tolerance` | 0.02 | m |
+| `stop_clearance` / `brake_buffer` / `avoid_horizon` / `block_timeout` | 0.37 / 0.15 / 3.0 / 5.0 | m, m, s, s |
+
+Wheel geometry (`WHEEL_RADIUS`, `BASE_RADIUS`) is fixed in `trajectory.hpp` and must match
+`robochief-ros2-control`'s `controllers.yaml`. Open: map-aware, speed-limited swerving.
+
+## SplinePlanner (`robochief_nav2_plugins::SplinePlanner`, nav2_core::GlobalPlanner)
+
+`robochief-navigation`'s `grid_planner`: A* over the costmap cells against an exact distance field,
+line-of-sight pruning, then the trajectory spline through the route, checked for clearance with
+midpoints added where it cuts a corner. The result is the dense spline with headings.
+Parameters: `clearance` 0.445, `wall` 0.3 (from the costmap edge), `escape_min` 0.30 / `escape_radius`
+1.0 (a start that is slightly too close may leave), `spline_slack` 0.03, `output_spacing` 0.05, and
+the same limits as the controller (they only shape the corners).
+
+## ViconLayer (`robochief_nav2_plugins::ViconLayer`, nav2_costmap_2d::Layer)
+
+The `vicon_obstacles.py` PointCloud2 (`topic`, default `/vicon_obstacles`; outline and interior fill)
+as lethal cells, replaced on every message. No persistence and no raytrace clearing: Vicon objects move.
+No message for `stale` s (0.5) makes the layer not current.
