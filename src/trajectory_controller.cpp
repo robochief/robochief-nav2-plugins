@@ -5,12 +5,12 @@
 // computeVelocityCommands: world-frame feedforward (vel_ff_scale * v + accel_ff_tau * a) plus
 // P on position and heading against the reference P(t), as wp_follower._control_loop.
 //
-// Avoidance (replaces the VFH push): the reference clock slows instead of the robot swerving.
-// The reference path ahead is checked against the costmap's exact distance field; where it comes
-// closer than stop_clearance to a lethal cell, the reference may only move as fast as it could
-// still brake before that point (sqrt(2 a_dec s)). The clock rate is that over the planned
-// speed, so the hold-back scales with speed and the robot never leaves the planned path. Blocked
-// for block_timeout -> exception, so the BT replans around the obstacle (the planner sees it too).
+// Avoidance (swerve.hpp): where the path ahead comes closer than stop_clearance to a lethal cell
+// of the costmap's exact distance field, the reference is shifted sideways by a smooth bump (at
+// most swerve_max_offset; the robot strafes, heading unchanged) that keeps the speed-dependent
+// clearance, and the reference clock slows to what that pass allows. No bump fits: the
+// reference may only move as fast as it can still brake before the obstacle (the hold-back;
+// swerve_max_offset 0 = only that). Blocked for block_timeout -> exception, so the BT replans.
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -32,6 +32,7 @@
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 
 #include "robochief_nav2_plugins/distance_field.hpp"
+#include "robochief_nav2_plugins/swerve.hpp"
 #include "robochief_nav2_plugins/trajectory.hpp"
 
 namespace robochief_nav2_plugins
@@ -75,7 +76,6 @@ public:
     simplify_tol_ = d("simplify_tolerance", 0.02);
     stop_clear_ = d("stop_clearance", 0.37);     // robot_radius 0.25 + margin 0.12, as the VFH avoider
     brake_buffer_ = d("brake_buffer", 0.15);     // m short of the blocked point the reference stops
-    lookahead_t_ = d("avoid_horizon", 3.0);      // s of reference checked ahead
     block_timeout_ = d("block_timeout", 5.0);
     transform_tolerance_ = d("transform_tolerance", 0.3);
     // Holonomic: hold one of these headings (rad) the whole way and strafe, instead of facing along
@@ -83,6 +83,15 @@ public:
     nav2_util::declare_parameter_if_not_declared(node, name + ".fixed_headings",
       rclcpp::ParameterValue(std::vector<double>{}));
     fixed_headings_ = node->get_parameter(name + ".fixed_headings").as_double_array();
+    swerve_.p.max_offset = d("swerve_max_offset", 1.0);       // m; fleet: half a grid cell
+    swerve_.p.offset_step = d("swerve_offset_step", 0.1);
+    swerve_.p.clear_min = d("swerve_clearance_min", 0.5);     // m at standstill ...
+    swerve_.p.clear_gain = d("swerve_clearance_gain", 0.1);   // ... + this * v ...
+    swerve_.p.clear_max = d("swerve_clearance_max", 1.0);     // ... up to this
+    swerve_.p.lateral_acc = d("swerve_lateral_acc", 2.5);
+    swerve_.p.stop_clear = stop_clear_;
+    swerve_.p.brake_buffer = brake_buffer_;
+    swerve_.p.brake_acc = 0.8 * (lim_.a_dec > 0 ? lim_.a_dec : lim_.a_max);   // 0.8: margin for the drive's lag
     base_v_max_ = lim_.v_max;
     pub_ref_ = node->create_publisher<geometry_msgs::msg::PoseStamped>("~/reference", 1);
     pub_traj_ = node->create_publisher<nav_msgs::msg::Path>("~/trajectory", rclcpp::QoS(1).transient_local());
@@ -128,6 +137,7 @@ public:
     if (started_ && !traj_.ts.empty() && t_ref_ < traj_.duration()) {
       Vec3 p, v, a;
       traj_.sample(t_ref_, p, v, a);
+      offset(t_ref_, p, v, a);
       if (std::hypot(p[0] - rx, p[1] - ry) < 0.3) {
         rx = p[0];
         ry = p[1];
@@ -165,6 +175,11 @@ public:
       traj_.P = {{pts.back()[0], pts.back()[1], goal_yaw}};
       traj_.V = traj_.A = {{0, 0, 0}};
     }
+    S_.assign(traj_.ts.size(), 0.0);
+    for (size_t i = 1; i < traj_.ts.size(); ++i) {
+      S_[i] = S_[i - 1] + std::hypot(traj_.P[i][0] - traj_.P[i - 1][0], traj_.P[i][1] - traj_.P[i - 1][1]);
+    }
+    swerve_.reset();
     started_ = false;
     t_ref_ = 0.0;
     rate_ = 1.0;
@@ -218,12 +233,15 @@ public:
     Vec3 ref, vel, acc;
     traj_.sample(t_ref_, ref, vel, acc);
     if (t_ref_ >= T) {vel = acc = {0, 0, 0};}   // at rest past the end (see wp_follower: no braking ff)
+    // The swerve: shifted reference, its sideways speed and accel added to vel and acc.
+    offset(t_ref_, ref, vel, acc);
     // Compare the pose with where the reference was at the pose's stamp (Vicon delay).
     double t_pose = t_ref_;
     const rclcpp::Time ps(pose.header.stamp, clock_->get_clock_type());
     if (ps.nanoseconds() > 0) {t_pose = std::min(t_ref_, t_ref_ - rate * std::max(0.0, now - ps.seconds()));}
     Vec3 rp, rv, ra;
     traj_.sample(t_pose, rp, rv, ra);
+    offset(t_pose, rp, rv, ra);
     const double x = pose.pose.position.x, y = pose.pose.position.y, yaw = tf2::getYaw(pose.pose.orientation);
     const double ex = rp[0] - x, ey = rp[1] - y, eyaw = wrap(rp[2] - yaw), err = std::hypot(ex, ey);
     if (err > max_err_) {
@@ -256,9 +274,7 @@ public:
   }
 
 private:
-  // Clock rate in [0, 1]: walk the reference ahead over avoid_horizon; at the first point with
-  // clearance < stop_clearance, allow speed sqrt(2 a (s - buffer)) where s is the path distance
-  // from the current reference to it.
+  // Clock rate in [0, 1]: the swerve's speed cap for the reference now over the planned speed.
   double clock_rate()
   {
     auto * cm = costmap_ros_->getCostmap();
@@ -267,28 +283,52 @@ private:
       df_.compute(cm->getCharMap(), cm->getSizeInCellsX(), cm->getSizeInCellsY(), cm->getResolution(),
         cm->getOriginX(), cm->getOriginY());
     }
-    if (!df_.any_obstacle()) {return 1.0;}
-    const double T = traj_.duration();
-    const double a = lim_.a_dec > 0 ? lim_.a_dec : lim_.a_max;
-    Vec3 p, v, acc, prev;
-    traj_.sample(t_ref_, prev, v, acc);
-    const double v_plan = std::hypot(v[0], v[1]);
-    // Already inside the margin at the reference (e.g. starting next to something): only a
-    // point further in counts, so the robot may drive out but not deeper.
-    const double here = df_.at(prev[0], prev[1], 1e6);
-    double s = 0.0;
-    for (double t = t_ref_ + 0.05; t <= std::min(T, t_ref_ + lookahead_t_) + 1e-9; t += 0.05) {
-      traj_.sample(t, p, v, acc);
-      s += std::hypot(p[0] - prev[0], p[1] - prev[1]);
-      prev = p;
-      const double dd = df_.at(p[0], p[1], 1e6);
-      if (dd < stop_clear_ && dd < here - 0.01) {
-        const double v_ok = std::sqrt(2.0 * 0.8 * a *   // 0.8: margin for the drive's lag
-           std::max(s - brake_buffer_, 0.0));
-        return v_plan < 1e-3 ? (v_ok > 0.05 ? 1.0 : 0.0) : std::clamp(v_ok / v_plan, 0.0, 1.0);
-      }
+    if (!df_.any_obstacle() || traj_.ts.size() < 2) {swerve_.reset(); return 1.0;}
+    Vec3 p, v, a;
+    traj_.sample(t_ref_, p, v, a);
+    const double v_plan = std::hypot(v[0], v[1]), s_now = s_at(t_ref_);
+    const double L = std::max(4.0, v_plan * v_plan / (2 * swerve_.p.brake_acc) + 3.0);
+    std::vector<PathSample> ahead;
+    auto push = [&](double s, const Vec3 & q, const Vec3 & qv) {
+        const double sp = std::hypot(qv[0], qv[1]);
+        if (sp > 1e-3) {n_ = {-qv[1] / sp, qv[0] / sp};}
+        ahead.push_back({s, q[0], q[1], n_[0], n_[1], sp});
+      };
+    push(s_now, p, v);
+    const double dt0 = traj_.ts[1] - traj_.ts[0];
+    for (size_t i = static_cast<size_t>(t_ref_ / dt0) + 1; i < traj_.ts.size() && S_[i] <= s_now + L; ++i) {
+      if (S_[i] - ahead.back().s >= 0.05) {push(S_[i], traj_.P[i], traj_.V[i]);}
     }
-    return 1.0;
+    const double cap = swerve_.update(ahead, [this](double x, double y) {return df_.at(x, y, 1e6);});
+    if (swerve_.blocked) {RCLCPP_INFO_THROTTLE(logger_, *clock_, 1000, "swerve: no offset fits, braking");}
+    else if (!swerve_.bump.zero()) {
+      RCLCPP_INFO_THROTTLE(logger_, *clock_, 1000, "swerve: offset %.2f m, cap %.1f m/s", swerve_.bump.D,
+        std::min(cap, 99.0));
+    }
+    return v_plan < 1e-3 ? (cap > 0.05 ? 1.0 : 0.0) : std::clamp(cap / v_plan, 0.0, 1.0);
+  }
+
+  // Arc length (m) along the trajectory at time t.
+  double s_at(double t) const
+  {
+    if (S_.size() < 2) {return 0.0;}
+    const double dt0 = traj_.ts[1] - traj_.ts[0], f = std::clamp(t, 0.0, traj_.duration()) / dt0;
+    const size_t i = std::min(static_cast<size_t>(f), S_.size() - 2);
+    return S_[i] + (f - i) * (S_[i + 1] - S_[i]);
+  }
+
+  // Shift a sampled reference by the swerve's offset along the path's left normal: p += d n,
+  // v += d' |v| n, a += d'' |v|^2 n (per unit clock rate, scaled by the feedforward like the path's).
+  void offset(double t, Vec3 & p, Vec3 & v, Vec3 & a) const
+  {
+    if (swerve_.bump.zero()) {return;}
+    const double s = s_at(t), sp = std::hypot(v[0], v[1]);
+    std::array<double, 2> n = n_;
+    if (sp > 1e-3) {n = {-v[1] / sp, v[0] / sp};}
+    const double d = swerve_.bump.d(s), d1 = swerve_.bump.d1(s) * sp, d2 = swerve_.bump.d2(s) * sp * sp;
+    p[0] += d * n[0]; p[1] += d * n[1];
+    v[0] += d1 * n[0]; v[1] += d1 * n[1];
+    a[0] += d2 * n[0]; a[1] += d2 * n[1];
   }
 
   void publish_trajectory(const std::string & frame)
@@ -320,9 +360,12 @@ private:
   Limits lim_;
   double base_v_max_, kp_pos_, kp_hdg_, ff_v_, ff_tau_, max_err_, settle_, simplify_tol_;
   std::vector<double> fixed_headings_;
-  double stop_clear_, brake_buffer_, lookahead_t_, block_timeout_, transform_tolerance_;
+  double stop_clear_, brake_buffer_, block_timeout_, transform_tolerance_;
   Trajectory traj_;
   DistanceField df_;
+  Swerve swerve_;
+  std::vector<double> S_;            // arc length at each trajectory sample
+  std::array<double, 2> n_{0, 1};    // last path normal (kept through standstill)
   bool started_ = false;
   double t_wall_ = 0.0, t_ref_ = 0.0, blocked_since_ = -1.0, rate_ = 1.0, rate_dot_ = 0.0;
   std::array<double, 2> last_v_{0, 0};

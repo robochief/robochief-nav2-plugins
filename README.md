@@ -53,8 +53,12 @@ Used by `robochief_formation` (`formation_nav2.launch.py`, `formation_two_rooms.
   (FMS order updates) does not make the reference jump.
 - `computeVelocityCommands`: world-frame `vel_ff_scale·v + accel_ff_tau·a + kp_pos·e`, heading
   `wz + kp_heading·e_yaw`. The error is taken against the reference at the pose's stamp (Vicon delay).
-- Avoidance: the reference clock slows where the path ahead comes within `stop_clearance` of a lethal
-  cell (exact distance field), at most as fast as the robot can brake; the slowdown is fed forward.
+- Avoidance (`swerve.hpp`): where the path ahead comes within `stop_clearance` of a lethal cell (exact
+  distance field), the reference is shifted sideways by a smooth bump (the robot strafes, heading
+  unchanged). Candidate offsets are checked against the distance field, walls included; the smallest
+  one that keeps the speed wins and is kept while it fits. Speed: clearance on the swerved part must
+  be `min + gain * v`, lateral acceleration under `swerve_lateral_acc`, braking to every such limit
+  ahead. Nothing fits: the reference brakes before the obstacle (fed forward). `test/swerve_test.cpp`.
   Blocked for `block_timeout`, a tracking error above `max_tracking_error`, or not settled within
   `settle_time` throws `PlannerException`, so the behaviour tree can re-plan.
 
@@ -69,10 +73,13 @@ Used by `robochief_formation` (`formation_nav2.launch.py`, `formation_two_rooms.
 | `max_tracking_error` / `settle_time` | 0.5 / 2.0 | m, s |
 | `simplify_tolerance` | 0.02 | m |
 | `fixed_headings` | [] | rad; holonomic: hold the one nearest the heading at the plan's start and strafe (e.g. `[0, 3.1416]`). Empty = face along the path, goal yaw at the end. Set the goal checker's `yaw_goal_tolerance` wide when used. |
-| `stop_clearance` / `brake_buffer` / `avoid_horizon` / `block_timeout` | 0.37 / 0.15 / 3.0 / 5.0 | m, m, s, s |
+| `stop_clearance` / `brake_buffer` / `block_timeout` | 0.37 / 0.15 / 5.0 | m, m, s |
+| `swerve_max_offset` | 1.0 | m sideways at most (fleet: half an FMS grid cell); 0 = only slow down |
+| `swerve_clearance_min` / `_gain` / `_max` | 0.5 / 0.1 / 1.0 | clearance kept while swerving: min + gain * v, at most max (m, s, m) |
+| `swerve_lateral_acc` / `swerve_offset_step` | 2.5 / 0.1 | m/s², m |
 
 Wheel geometry (`WHEEL_RADIUS`, `BASE_RADIUS`) is fixed in `trajectory.hpp` and must match
-`robochief-ros2-control`'s `controllers.yaml`. Open: map-aware, speed-limited swerving.
+`robochief-ros2-control`'s `controllers.yaml`.
 
 ## SplinePlanner (`robochief_nav2_plugins::SplinePlanner`, nav2_core::GlobalPlanner)
 

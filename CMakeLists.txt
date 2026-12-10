@@ -10,7 +10,8 @@ foreach(d ${deps})
 endforeach()
 
 # Timed trajectories (port of robochief_ros2_control's path_trajectory.py) + exact distance field.
-add_library(trajectory_core STATIC src/trajectory.cpp src/distance_field.cpp src/coverage.cpp)
+add_library(trajectory_core STATIC src/trajectory.cpp src/distance_field.cpp src/coverage.cpp
+            src/swerve.cpp)
 set_target_properties(trajectory_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(trajectory_core PUBLIC include)
 target_compile_features(trajectory_core PUBLIC cxx_std_17)
@@ -35,8 +36,10 @@ target_link_libraries(coverage_server trajectory_core)
 ament_target_dependencies(coverage_server rclcpp rclcpp_action nav2_msgs nav_msgs geometry_msgs)
 add_executable(coverage_test test/coverage_test.cpp)
 target_link_libraries(coverage_test trajectory_core)
+add_executable(swerve_test test/swerve_test.cpp)
+target_link_libraries(swerve_test trajectory_core)
 
-install(TARGETS trajectory_dump coverage_server coverage_test DESTINATION lib/${PROJECT_NAME})
+install(TARGETS trajectory_dump coverage_server coverage_test swerve_test DESTINATION lib/${PROJECT_NAME})
 install(PROGRAMS test/compare_python.py DESTINATION lib/${PROJECT_NAME})
 
 ament_package()
