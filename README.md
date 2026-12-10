@@ -8,6 +8,7 @@ Nav2 plugins for RoboChief robots and formations. ROS 2 Humble.
 | `TrajectoryController` | controller | single kiwi-drive robots: `wp_follower` as a Nav2 controller |
 | `SplinePlanner` | global planner | `grid_planner` as a Nav2 planner |
 | `ViconLayer` | costmap layer | Vicon obstacles from `vicon_obstacles.py` |
+| `coverage_server` | node | coverage of a clicked polygon from a start pose |
 
 Bringup, parameters and the sim / FMS fleet harness: `robochief-nav2` (it imports this repo as a submodule).
 
@@ -67,6 +68,7 @@ Used by `robochief_formation` (`formation_nav2.launch.py`, `formation_two_rooms.
 | `vel_ff_scale` / `accel_ff_tau` | 1.0 / 0.25 | |
 | `max_tracking_error` / `settle_time` | 0.5 / 2.0 | m, s |
 | `simplify_tolerance` | 0.02 | m |
+| `fixed_headings` | [] | rad; holonomic: hold the one nearest the heading at the plan's start and strafe (e.g. `[0, 3.1416]`). Empty = face along the path, goal yaw at the end. Set the goal checker's `yaw_goal_tolerance` wide when used. |
 | `stop_clearance` / `brake_buffer` / `avoid_horizon` / `block_timeout` | 0.37 / 0.15 / 3.0 / 5.0 | m, m, s, s |
 
 Wheel geometry (`WHEEL_RADIUS`, `BASE_RADIUS`) is fixed in `trajectory.hpp` and must match
@@ -86,3 +88,30 @@ the same limits as the controller (they only shape the corners).
 The `vicon_obstacles.py` PointCloud2 (`topic`, default `/vicon_obstacles`; outline and interior fill)
 as lethal cells, replaced on every message. No persistence and no raytrace clearing: Vicon objects move.
 No message for `stale` s (0.5) makes the layer not current.
+
+## coverage_server (node)
+
+Boustrophedon coverage of a polygon, in the spirit of opennav_coverage / Fields2Cover but without
+their dependencies, on Humble, map-aware and starting where you say.
+
+- Points on `points_topic` (`/clicked_point`, RViz "Publish Point") build the polygon in click order
+  (non-convex is fine; don't cross the edges). A point clicked after a start begins a new polygon.
+- A pose on `coverage_start` (PoseWithCovarianceStamped, RViz "2D Pose Estimate") plans lanes parallel
+  to its heading, `spacing` apart, `margin` inside the polygon, cut where the map (`map_topic`, `/map`)
+  is closer than `clearance`. Lanes are swept from the side nearest the start, alternating, with
+  rounded turns (`turn`). Lane pieces joined by a free straight line form one run.
+- Drives it: NavigateToPose to the start, FollowPath (TrajectoryController) per run, NavigateToPose
+  between runs (around obstacles that split the polygon). A new start cancels and restarts.
+- Publishes `coverage_polygon` and `coverage_path` (transient local).
+
+| parameter | default | |
+|---|---|---|
+| `spacing` | 0.6 | m between lanes (tool width) |
+| `margin` | 0.3 | m from the polygon edges |
+| `clearance` | 0.5 | m from map obstacles; above SplinePlanner's 0.445 so it can reach lane ends in corners |
+| `turn` | 0.3 | m before a corner where its rounding starts |
+
+Limits: a band up to one `spacing` wide along obstacles is not swept (no contour pass), lanes an
+obstacle splits each make a navigated jump around it (no cell decomposition), only the static map
+is checked (not Vicon obstacles), and a failed run is skipped. `test/coverage_test.cpp` checks the
+lane planner (`coverage_test`). Sim: `robochief-nav2`'s `sim.launch.py`.

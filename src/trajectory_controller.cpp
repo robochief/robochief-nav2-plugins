@@ -78,6 +78,11 @@ public:
     lookahead_t_ = d("avoid_horizon", 3.0);      // s of reference checked ahead
     block_timeout_ = d("block_timeout", 5.0);
     transform_tolerance_ = d("transform_tolerance", 0.3);
+    // Holonomic: hold one of these headings (rad) the whole way and strafe, instead of facing along
+    // the path; the one nearest the heading at the start of the plan. Empty = face along the path.
+    nav2_util::declare_parameter_if_not_declared(node, name + ".fixed_headings",
+      rclcpp::ParameterValue(std::vector<double>{}));
+    fixed_headings_ = node->get_parameter(name + ".fixed_headings").as_double_array();
     base_v_max_ = lim_.v_max;
     pub_ref_ = node->create_publisher<geometry_msgs::msg::PoseStamped>("~/reference", 1);
     pub_traj_ = node->create_publisher<nav_msgs::msg::Path>("~/trajectory", rclcpp::QoS(1).transient_local());
@@ -140,6 +145,12 @@ public:
     for (size_t i = 1; i < simp.size(); ++i) {wps.push_back({simp[i][0], simp[i][1], NAN});}
     if (simp.size() < 2) {wps.push_back({pts.back()[0], pts.back()[1], NAN});}
     wps.back()[2] = goal_yaw;
+    if (!fixed_headings_.empty()) {
+      double h = fixed_headings_[0];
+      for (double f : fixed_headings_) {if (std::abs(wrap(f - ryaw)) < std::abs(wrap(h - ryaw))) {h = f;}}
+      for (size_t i = 1; i < wps.size(); ++i) {wps[i][2] = h;}
+      goal_yaw = h;
+    }
     if (v0 < 0) {
       const double dx = wps[1][0] - rx, dy = wps[1][1] - ry, L = std::hypot(dx, dy);
       v0 = L > 1e-3 ? std::clamp((last_v_[0] * dx + last_v_[1] * dy) / L, 0.0, lim_.v_max) : 0.0;
@@ -308,6 +319,7 @@ private:
   rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>::SharedPtr pub_traj_;
   Limits lim_;
   double base_v_max_, kp_pos_, kp_hdg_, ff_v_, ff_tau_, max_err_, settle_, simplify_tol_;
+  std::vector<double> fixed_headings_;
   double stop_clear_, brake_buffer_, lookahead_t_, block_timeout_, transform_tolerance_;
   Trajectory traj_;
   DistanceField df_;

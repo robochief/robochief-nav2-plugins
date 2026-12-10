@@ -3,13 +3,14 @@ project(robochief_nav2_plugins)
 
 find_package(ament_cmake REQUIRED)
 set(deps rclcpp rclcpp_lifecycle pluginlib nav2_core nav2_costmap_2d nav2_util
-         nav_msgs geometry_msgs sensor_msgs tf2 tf2_ros tf2_geometry_msgs)
+         nav_msgs geometry_msgs sensor_msgs tf2 tf2_ros tf2_geometry_msgs
+         nav2_msgs rclcpp_action)
 foreach(d ${deps})
   find_package(${d} REQUIRED)
 endforeach()
 
 # Timed trajectories (port of robochief_ros2_control's path_trajectory.py) + exact distance field.
-add_library(trajectory_core STATIC src/trajectory.cpp src/distance_field.cpp)
+add_library(trajectory_core STATIC src/trajectory.cpp src/distance_field.cpp src/coverage.cpp)
 set_target_properties(trajectory_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(trajectory_core PUBLIC include)
 target_compile_features(trajectory_core PUBLIC cxx_std_17)
@@ -28,7 +29,14 @@ target_link_libraries(trajectory_dump trajectory_core)
 
 install(TARGETS ${PROJECT_NAME}
   ARCHIVE DESTINATION lib LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
-install(TARGETS trajectory_dump DESTINATION lib/${PROJECT_NAME})
+# Coverage navigation node (polygon from clicked points, boustrophedon from a start pose)
+add_executable(coverage_server src/coverage_server.cpp)
+target_link_libraries(coverage_server trajectory_core)
+ament_target_dependencies(coverage_server rclcpp rclcpp_action nav2_msgs nav_msgs geometry_msgs)
+add_executable(coverage_test test/coverage_test.cpp)
+target_link_libraries(coverage_test trajectory_core)
+
+install(TARGETS trajectory_dump coverage_server coverage_test DESTINATION lib/${PROJECT_NAME})
 install(PROGRAMS test/compare_python.py DESTINATION lib/${PROJECT_NAME})
 
 ament_package()
