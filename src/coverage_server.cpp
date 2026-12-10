@@ -45,11 +45,13 @@ public:
     path_pub_ = create_publisher<nav_msgs::msg::Path>("coverage_path", latched);
     nav_ = rclcpp_action::create_client<Nav>(this, "navigate_to_pose");
     follow_ = rclcpp_action::create_client<Follow>(this, "follow_path");
+    // map cells >= this are obstacles: 65 for a map_server map; 99 for a Nav2 costmap (inscribed + lethal)
+    lethal_ = declare_parameter("lethal_threshold", 65);
     map_sub_ = create_subscription<nav_msgs::msg::OccupancyGrid>(
       declare_parameter("map_topic", std::string("/map")), latched,
       [this](nav_msgs::msg::OccupancyGrid::ConstSharedPtr m) {
         std::vector<unsigned char> g(m->data.size());
-        for (size_t i = 0; i < g.size(); ++i) {g[i] = (m->data[i] < 0 || m->data[i] >= 65) ? 254 : 0;}
+        for (size_t i = 0; i < g.size(); ++i) {g[i] = (m->data[i] < 0 || m->data[i] >= lethal_) ? 254 : 0;}
         std::lock_guard<std::mutex> lk(mu_);
         field_.compute(g.data(), m->info.width, m->info.height, m->info.resolution,
           m->info.origin.position.x, m->info.origin.position.y);
@@ -191,6 +193,7 @@ private:
   }
 
   double spacing_, margin_, clearance_, turn_;
+  int64_t lethal_ = 65;
   std::string frame_;
   std::mutex mu_;
   std::vector<Pt> poly_;
