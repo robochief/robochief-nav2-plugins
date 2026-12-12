@@ -134,7 +134,10 @@ public:
     // the commanded speed (ff + P) made the reference jump at every re-plan; at 4-5 m/s with a
     // re-plan every 0.2 s that summed to a 0.5 m tracking error abort (racetrack_2, sim02).
     double v0 = 0.0;
-    if (started_ && !traj_.ts.empty() && t_ref_ < traj_.duration()) {
+    // Further than 0.3 m from it (but driving: last command just now, not an aborted run's leftover):
+    // from the robot's pose, still at that speed. v0 = 0 there was a full brake on a straight at
+    // 3 m/s and then a tracking error abort (FMS sim at 5 m/s, 2026-12-12).
+    if (started_ && !traj_.ts.empty() && t_ref_ < traj_.duration() && clock_->now().seconds() - t_wall_ < 0.5) {
       Vec3 p, v, a;
       traj_.sample(t_ref_, p, v, a);
       offset(t_ref_, p, v, a);
@@ -142,9 +145,9 @@ public:
         rx = p[0];
         ry = p[1];
         ryaw = p[2];
-        v0 = -1.0;   // set below, along the new path's first leg
-        last_v_ = {v[0] * rate_, v[1] * rate_};
       }
+      v0 = -1.0;   // set below, along the new path's first leg
+      last_v_ = {v[0] * rate_, v[1] * rate_};
     }
 
     // Waypoints: start pose, then the simplified path (its first point is ~the robot; plan()

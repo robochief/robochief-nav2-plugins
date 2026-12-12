@@ -343,7 +343,19 @@ Trajectory plan(const std::vector<Vec3> & waypoints, const Limits & lim, double 
   const double v_start = rotate_only ? 0.0 : v0;
   Trajectory tr;
   for (int it = 0; it < 6; ++it) {
-    tr = timed(s, P, psi, tang, dpsi, knot_s, profile(ds, vcap, a_rate, kappa, d_rate, v_start), lin, lim.smooth, v_start);
+    Vec v = profile(ds, vcap, a_rate, kappa, d_rate, v_start);
+    if (v[0] < v_start - 0.01) {
+      // Too fast to slow down in time at d_rate: brake harder, up to 1.5 x (as the controller's own
+      // hold-back). Lowering the rates instead, as below, made it start ever slower: a 100 s plan.
+      const double d_max = 1.5 * a_lim;
+      while (v[0] < v_start - 0.01 && d_rate < d_max) {
+        d_rate = std::min(d_rate * 1.05, d_max);
+        v = profile(ds, vcap, a_rate, kappa, d_rate, v_start);
+      }
+      tr = timed(s, P, psi, tang, dpsi, knot_s, v, lin, lim.smooth, v[0]);
+      break;
+    }
+    tr = timed(s, P, psi, tang, dpsi, knot_s, v, lin, lim.smooth, v_start);
     const double a_peak = rotate_only ? 0.0 : tr.peaks().a;
     if (a_peak <= a_lim * 1.02) {break;}
     a_rate *= a_lim / a_peak;

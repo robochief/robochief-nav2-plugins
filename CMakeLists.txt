@@ -38,8 +38,10 @@ add_executable(coverage_test test/coverage_test.cpp)
 target_link_libraries(coverage_test trajectory_core)
 add_executable(swerve_test test/swerve_test.cpp)
 target_link_libraries(swerve_test trajectory_core)
+add_executable(trajectory_test test/trajectory_test.cpp)
+target_link_libraries(trajectory_test trajectory_core)
 
-install(TARGETS trajectory_dump coverage_server coverage_test swerve_test DESTINATION lib/${PROJECT_NAME})
+install(TARGETS trajectory_dump coverage_server coverage_test swerve_test trajectory_test DESTINATION lib/${PROJECT_NAME})
 install(PROGRAMS test/compare_python.py DESTINATION lib/${PROJECT_NAME})
 
 ament_package()
