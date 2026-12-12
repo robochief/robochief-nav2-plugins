@@ -4,7 +4,7 @@ project(robochief_nav2_plugins)
 find_package(ament_cmake REQUIRED)
 set(deps rclcpp rclcpp_lifecycle pluginlib nav2_core nav2_costmap_2d nav2_util
          nav_msgs geometry_msgs sensor_msgs tf2 tf2_ros tf2_geometry_msgs
-         nav2_msgs rclcpp_action)
+         nav2_msgs rclcpp_action behaviortree_cpp_v3)
 foreach(d ${deps})
   find_package(${d} REQUIRED)
 endforeach()
@@ -28,7 +28,12 @@ pluginlib_export_plugin_description_file(nav2_costmap_2d costmap_plugins.xml)
 add_executable(trajectory_dump test/trajectory_dump.cpp)
 target_link_libraries(trajectory_dump trajectory_core)
 
-install(TARGETS ${PROJECT_NAME}
+# BT nodes for docking: list robochief_docking_bt_nodes in bt_navigator's plugin_lib_names
+add_library(robochief_docking_bt_nodes SHARED src/docking_bt_nodes.cpp)
+target_compile_definitions(robochief_docking_bt_nodes PRIVATE BT_PLUGIN_EXPORT)
+ament_target_dependencies(robochief_docking_bt_nodes ${deps})
+
+install(TARGETS ${PROJECT_NAME} robochief_docking_bt_nodes
   ARCHIVE DESTINATION lib LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
 # Coverage navigation node (polygon from clicked points, boustrophedon from a start pose)
 add_executable(coverage_server src/coverage_server.cpp)
