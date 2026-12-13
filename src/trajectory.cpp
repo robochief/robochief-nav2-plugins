@@ -378,8 +378,10 @@ std::vector<std::array<double, 2>> simplify(const std::vector<std::array<double,
     double dmax = -1;
     size_t imax = i;
     for (size_t k = i + 1; k < j; ++k) {
-      const double d = L < EPS ? std::hypot(pts[k][0] - ax, pts[k][1] - ay) :
-        std::abs((bx - ax) * (ay - pts[k][1]) - (ax - pts[k][0]) * (by - ay)) / L;
+      // to the segment, not the infinite line: a path that doubles back on itself keeps its turning point
+      const double u = L < EPS ? 0.0 :
+        std::clamp(((pts[k][0] - ax) * (bx - ax) + (pts[k][1] - ay) * (by - ay)) / (L * L), 0.0, 1.0);
+      const double d = std::hypot(pts[k][0] - ax - u * (bx - ax), pts[k][1] - ay - u * (by - ay));
       if (d > dmax) {dmax = d; imax = k;}
     }
     if (dmax > tol) {

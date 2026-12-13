@@ -3,12 +3,17 @@
 //                robot's heading) -> staging pose `distance` in front of it, same heading.
 //   TagWithin    condition: SUCCESS if the tag was seen within the last max_age s and is at most
 //                `distance` behind the robot's rear edge. With a large distance: "is the tag in view?"
+//   NewGoals     decorator (navigate_through_poses.xml): ticks its child once, and again when `goals` is a
+//                new list. Nav2's GoalUpdatedController also fires when RemovePassedGoals drops a
+//                waypoint: the path would be planned anew from mid-corner, cutting it.
 // The tag's pose at its image's time is carried to now over the odometry, so neither the detection's
 // delay nor (with a larger max_age) a tag lost in the last centimetres spoils the distance.
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "behaviortree_cpp_v3/bt_factory.h"
 #include "geometry_msgs/msg/pose_stamped.hpp"
@@ -96,10 +101,34 @@ private:
   rclcpp::Node::SharedPtr node_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
 };
+
+class NewGoals : public BT::DecoratorNode
+{
+  using Goals = std::vector<geometry_msgs::msg::PoseStamped>;
+
+public:
+  using BT::DecoratorNode::DecoratorNode;
+  static BT::PortsList providedPorts() {return {BT::InputPort<Goals>("goals")};}
+  BT::NodeStatus tick() override
+  {
+    Goals g;
+    getInput("goals", g);
+    // only shortened from the front: the same goals
+    const bool same = g.size() <= goals_.size() && std::equal(g.rbegin(), g.rend(), goals_.rbegin());
+    const bool run = status() == BT::NodeStatus::IDLE || !same || child_node_->status() == BT::NodeStatus::RUNNING;
+    goals_ = g;
+    setStatus(BT::NodeStatus::RUNNING);
+    return run ? child_node_->executeTick() : BT::NodeStatus::RUNNING;
+  }
+
+private:
+  Goals goals_;
+};
 }  // namespace robochief_nav2_plugins
 
 BT_REGISTER_NODES(factory)
 {
   factory.registerNodeType<robochief_nav2_plugins::StagingPose>("StagingPose");
   factory.registerNodeType<robochief_nav2_plugins::TagWithin>("TagWithin");
+  factory.registerNodeType<robochief_nav2_plugins::NewGoals>("NewGoals");
 }

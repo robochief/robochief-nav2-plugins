@@ -28,6 +28,8 @@ int main()
       }
     }
   }
+  // Out and back on one line (waypoints 3 m ahead, then 2 m back): the turning point stays.
+  if (simplify({{0, 0}, {1.5, 0}, {3, 0}, {2, 0}, {1, 0}}, 0.02).size() != 3) {++bad; std::printf("simplify lost a turning point\n");}
   std::printf(bad ? "FAILED: %d plans\n" : "ok\n", bad);
   return bad > 0;
 }
