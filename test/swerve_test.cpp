@@ -1,3 +1,6 @@
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
 // Self-check for Swerve on a straight path along +x at 2 m/s, with box obstacles.
 #undef NDEBUG  // the checks must run in Release builds too
 #include <cassert>

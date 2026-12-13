@@ -1,4 +1,7 @@
-// ViconLayer: the vicon_obstacles.py cloud (outline z = 0 and interior fill z = 1, both obstacle)
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
+// ViconLayer: a PointCloud2 of obstacle outlines from motion capture (outline z = 0 and interior fill z = 1, both obstacle)
 // as LETHAL cells, replaced by every message: Vicon objects move, so nothing persists and no
 // raytrace clearing is needed (the stock ObstacleLayer would keep old marks). A stale feed makes
 // the layer not current and leaves the cells empty: callers can see it is blind.

@@ -1,3 +1,6 @@
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
 // Behaviour tree nodes for backing into an AprilTag dock (robochief_nav2_bringup docking.xml).
 //   StagingPose  action: goal (the dock: at the tag, yaw = the way the dock faces = the docked
 //                robot's heading) -> staging pose `distance` in front of it, same heading.

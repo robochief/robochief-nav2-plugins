@@ -1,3 +1,6 @@
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
 // Self-check for coverage_runs: a 6 x 4 m room with a round obstacle, start at a corner.
 #undef NDEBUG  // the checks must run in Release builds too
 #include <cassert>

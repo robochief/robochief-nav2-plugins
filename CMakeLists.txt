@@ -9,7 +9,7 @@ foreach(d ${deps})
   find_package(${d} REQUIRED)
 endforeach()
 
-# Timed trajectories (port of robochief_ros2_control's path_trajectory.py) + exact distance field.
+# Timed trajectories + exact distance field.
 add_library(trajectory_core STATIC src/trajectory.cpp src/distance_field.cpp src/coverage.cpp
             src/swerve.cpp)
 set_target_properties(trajectory_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -23,10 +23,6 @@ target_link_libraries(${PROJECT_NAME} trajectory_core)
 ament_target_dependencies(${PROJECT_NAME} ${deps})
 pluginlib_export_plugin_description_file(nav2_core plugins.xml)
 pluginlib_export_plugin_description_file(nav2_costmap_2d costmap_plugins.xml)
-
-# C++ trajectory vs path_trajectory.py: lib/robochief_nav2_plugins/compare_python.py <trajectory_dump>
-add_executable(trajectory_dump test/trajectory_dump.cpp)
-target_link_libraries(trajectory_dump trajectory_core)
 
 # BT nodes for docking: list robochief_docking_bt_nodes in bt_navigator's plugin_lib_names
 add_library(robochief_docking_bt_nodes SHARED src/docking_bt_nodes.cpp)
@@ -46,7 +42,6 @@ target_link_libraries(swerve_test trajectory_core)
 add_executable(trajectory_test test/trajectory_test.cpp)
 target_link_libraries(trajectory_test trajectory_core)
 
-install(TARGETS trajectory_dump coverage_server coverage_test swerve_test trajectory_test DESTINATION lib/${PROJECT_NAME})
-install(PROGRAMS test/compare_python.py DESTINATION lib/${PROJECT_NAME})
+install(TARGETS coverage_server coverage_test swerve_test trajectory_test DESTINATION lib/${PROJECT_NAME})
 
 ament_package()

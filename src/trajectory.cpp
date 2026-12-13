@@ -1,6 +1,8 @@
-// C++ port of path_trajectory.py (see trajectory.hpp). Kept line-for-line close to the Python
-// so the two can be diffed; numpy semantics are reproduced where they matter (np.gradient
-// edges, np.interp clipping, np.convolve 'full' + truncation, np.arange lengths).
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
+// See trajectory.hpp. Ported from numpy code; its semantics are reproduced where they matter
+// (np.gradient edges, np.interp clipping, np.convolve 'full' + truncation, np.arange lengths).
 #include "robochief_nav2_plugins/trajectory.hpp"
 
 #include <algorithm>
@@ -168,7 +170,7 @@ Trajectory timed(const Vec & s, const std::vector<std::array<double, 2>> & P, co
   for (size_t i = 0; i < nt; ++i) {vt[i] = interp(i * DT, t_s, v);}
   const int k = std::max(static_cast<int>(std::lround(smooth / DT)), 1);
   // np.convolve(r_[vt, zeros(k)], ones(k)/k)[:len(vt)+k]: trailing mean over k samples;
-  // before the start the speed is v0 (the Python pads with zeros, v0 = 0).
+  // before the start the speed is v0.
   Vec x(vt);
   x.insert(x.end(), k, 0.0);
   Vec f(x.size());

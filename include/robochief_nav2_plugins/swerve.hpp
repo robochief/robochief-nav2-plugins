@@ -1,3 +1,6 @@
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
 // Map-aware, speed-controlled swerve for the TrajectoryController (no ROS).
 //
 // The planned path stays; the reference is shifted sideways by a smooth bump d(s) (Frenet offset

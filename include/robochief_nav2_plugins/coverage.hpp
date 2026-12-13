@@ -1,3 +1,6 @@
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
 // Boustrophedon coverage of a polygon from a start pose (no ROS): lanes parallel to the start
 // heading, `spacing` apart (or less, evenly spread), `margin` inside the polygon's edges, cut where
 // `is_free` fails (obstacles). Lanes are swept from the side nearest the start, alternating

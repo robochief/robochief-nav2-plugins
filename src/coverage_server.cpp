@@ -1,3 +1,6 @@
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
 // Coverage navigation: points published on `points` (RViz "Publish Point", /clicked_point) build a
 // polygon in click order; a start pose on `coverage_start` (RViz "2D Pose Estimate") plans
 // boustrophedon lanes along the start heading (coverage.hpp, cut by the map's obstacles) and drives
@@ -183,7 +186,7 @@ private:
       Follow::Goal f;
       f.path = dense(r);
       f.controller_id = "FollowPath";
-      // ponytail: a failed run is skipped, not retried; re-enter it from where it stopped if needed.
+      // A failed run is skipped, not retried; re-enter it from where it stopped if needed.
       if (exec<Follow>(follow_, f, gen, "follow run")) {++done;}
       RCLCPP_INFO(get_logger(), "coverage run %zu/%zu done", i + 1, runs.size());
     }

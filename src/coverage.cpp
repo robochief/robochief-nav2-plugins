@@ -1,3 +1,6 @@
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
 #include "robochief_nav2_plugins/coverage.hpp"
 
 #include <algorithm>
@@ -84,7 +87,7 @@ std::vector<std::vector<Pt>> coverage_runs(const std::vector<Pt> & poly, const P
   bool fwd = std::abs(lanes[0].iv.front()[0]) <= std::abs(lanes[0].iv.back()[1]);
   std::vector<std::vector<Pt>> runs;
   Pt last{};
-  // ponytail: lanes in strict order, so an obstacle splits every lane it crosses into a jump around
+  // Lanes in strict order, so an obstacle splits every lane it crosses into a jump around
   // it; a cell decomposition (sweep each side separately) avoids that if those jumps cost too much.
   for (Lane & l : lanes) {
     if (!fwd) {std::reverse(l.iv.begin(), l.iv.end());}

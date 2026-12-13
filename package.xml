@@ -3,8 +3,8 @@
 <package format="3">
   <name>robochief_nav2_plugins</name>
   <version>0.0.1</version>
-  <description>Nav2 plugins for robochief formations: SE(2) path tracker for holonomic bodies with large footprints</description>
-  <maintainer email="aaronxavier999@gmail.com">Aaron Xavier</maintainer>
+  <description>Nav2 plugins for the RoboChief holonomic robots: trajectory controller, spline planner, SE(2) path tracker, motion capture costmap layer, coverage and docking</description>
+  <maintainer email="aaron.xavier@tu-dortmund.de">Aaron Xavier</maintainer>
   <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>

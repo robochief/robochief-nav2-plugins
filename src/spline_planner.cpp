@@ -1,10 +1,10 @@
-// SplinePlanner: grid_planner.py as a nav2_core::GlobalPlanner.
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
+// SplinePlanner: a nav2_core::GlobalPlanner.
 //
-// grid_planner searched a 1 m lattice plus gap nodes against a KD-tree of Vicon points. Here the
-// costmap gives an exact distance field (distance_field.cpp) and A* runs on the costmap cells
-// themselves (8-connected), so no gap is missed and no gap nodes are needed. Then, as before:
-// prune by line of sight, spline the corners with trajectory.cpp (= path_trajectory.plan), check
-// the spline's clearance and add a midpoint where it cuts a corner. The output is the spline,
+// The costmap gives an exact distance field (distance_field.cpp) and A* runs on the costmap cells
+// (8-connected). Then: prune by line of sight, spline the corners with trajectory.cpp, check the spline's clearance and add a midpoint where it cuts a corner. The output is the spline,
 // densely sampled with its heading: what the TrajectoryController will re-time.
 //
 // Clearance: robot centres stay `clearance` from lethal cells (route_inflate 0.42 + TOL 0.025)

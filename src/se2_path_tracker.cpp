@@ -1,3 +1,6 @@
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
 // SE(2) path tracker: a Nav2 controller for holonomic bodies whose heading
 // matters as much as their position -- a robochief formation carrying a
 // payload along a Smac lattice path (the piano movers problem).

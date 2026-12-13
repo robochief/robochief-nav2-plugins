@@ -1,3 +1,6 @@
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
 // plan() re-planned at speed (v0) at every distance before a corner and before a stop: never a
 // runaway (a 100 s plan = a dead stop on the straight), never braking harder than 1.5 a_max.
 #include <algorithm>
@@ -16,7 +19,7 @@ int main()
       const double stop = v0 * v0 / (2 * l.a_max);
       for (double L = stop + 0.15 * v0 / 2; L < 12; L += 0.05) {   // from just enough room on
         std::vector<Vec3> w{{-L, 0, 0}, {0, 0, 0}};
-        if (corner) {     // as the FMS agent sends it: a curve from 0.5 m before the corner
+        if (corner) {     // as a fleet manager sends it: a curve from 0.5 m before the corner
           for (int i = 1; i <= 10; ++i) {const double u = i / 10.0; w.push_back({0.5 - 0.5 * (1 - u) * (1 - u), 0.5 * u * u, 0});}
           w.push_back({0.5, 5, 0});
         }

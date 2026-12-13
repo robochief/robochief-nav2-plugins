@@ -1,9 +1,12 @@
-// TrajectoryController: wp_follower's executor as a nav2_core::Controller.
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
+// TrajectoryController: a timed-trajectory executor as a nav2_core::Controller.
 //
 // setPlan: the path (any planner's) is simplified to waypoints and re-timed under the robot's
-// limits (trajectory.cpp = path_trajectory.py), starting from the robot's pose and current speed.
+// limits (trajectory.cpp), starting from the robot's pose and current speed.
 // computeVelocityCommands: world-frame feedforward (vel_ff_scale * v + accel_ff_tau * a) plus
-// P on position and heading against the reference P(t), as wp_follower._control_loop.
+// P on position and heading against the reference P(t).
 //
 // Avoidance (swerve.hpp): where the path ahead comes closer than stop_clearance to a lethal cell
 // of the costmap's exact distance field, the reference is shifted sideways by a smooth bump (at
@@ -59,7 +62,6 @@ public:
         nav2_util::declare_parameter_if_not_declared(node, name + "." + p, rclcpp::ParameterValue(v));
         return node->get_parameter(name + "." + p).as_double();
       };
-    // Defaults = wp_follower's.
     lim_.v_max = d("max_linear_vel", 2.0);
     lim_.a_max = d("max_linear_acc", 3.0);
     lim_.a_dec = d("max_linear_dec", 0.0);
@@ -129,14 +131,14 @@ public:
     if (!costmap_ros_->getRobotPose(robot)) {throw nav2_core::PlannerException("TrajectoryController: no robot pose");}
     double rx = robot.pose.position.x, ry = robot.pose.position.y, ryaw = tf2::getYaw(robot.pose.orientation);
 
-    // Driving already (the FMS releasing more of the route, or a new goal): continue from where
+    // Driving already (a fleet manager releasing more of the route, or a new goal): continue from where
     // the REFERENCE is, at its speed along the new path. Restarting from the robot's pose with
     // the commanded speed (ff + P) made the reference jump at every re-plan; at 4-5 m/s with a
-    // re-plan every 0.2 s that summed to a 0.5 m tracking error abort (racetrack_2, sim02).
+    // re-plan every 0.2 s that summed to a 0.5 m tracking error abort.
     double v0 = 0.0;
     // Further than 0.3 m from it (but driving: last command just now, not an aborted run's leftover):
     // from the robot's pose, still at that speed. v0 = 0 there was a full brake on a straight at
-    // 3 m/s and then a tracking error abort (FMS sim at 5 m/s, 2026-12-12).
+    // 3 m/s and then a tracking error abort.
     if (started_ && !traj_.ts.empty() && t_ref_ < traj_.duration() && clock_->now().seconds() - t_wall_ < 0.5) {
       Vec3 p, v, a;
       traj_.sample(t_ref_, p, v, a);
@@ -152,7 +154,7 @@ public:
 
     // Waypoints: start pose, then the simplified path (its first point is ~the robot; plan()
     // merges anything within MIN_SPACING), goal with the path's final yaw; intermediates NaN =
-    // face along the path, as wp_follower's routes.
+    // face along the path.
     const auto simp = simplify(pts, simplify_tol_);
     std::vector<Vec3> wps{{rx, ry, ryaw}};
     for (size_t i = 1; i < simp.size(); ++i) {wps.push_back({simp[i][0], simp[i][1], NAN});}
@@ -235,7 +237,7 @@ public:
 
     Vec3 ref, vel, acc;
     traj_.sample(t_ref_, ref, vel, acc);
-    if (t_ref_ >= T) {vel = acc = {0, 0, 0};}   // at rest past the end (see wp_follower: no braking ff)
+    if (t_ref_ >= T) {vel = acc = {0, 0, 0};}   // at rest past the end: no braking feedforward
     // The swerve: shifted reference, its sideways speed and accel added to vel and acc.
     offset(t_ref_, ref, vel, acc);
     // Compare the pose with where the reference was at the pose's stamp (Vicon delay).

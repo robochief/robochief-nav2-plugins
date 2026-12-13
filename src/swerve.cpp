@@ -1,3 +1,6 @@
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
 #include "robochief_nav2_plugins/swerve.hpp"
 
 #include <algorithm>

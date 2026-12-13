@@ -1,11 +1,13 @@
-// Timed (x, y, yaw) trajectory through waypoints for the kiwi drive: a C++ port of
-// robochief_ros2_control/scripts/path_trajectory.py (plan(), Trajectory). Same steps:
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
+// Timed (x, y, yaw) trajectory through waypoints for the kiwi drive:
 //   1. centripetal Catmull-Rom through the waypoints, resampled at uniform arc length
 //   2. heading: waypoint yaws (NaN = along the path), clamped cubic spline over arc length
 //   3. speed caps: v_max, lateral grip sqrt(a_max/kappa), w_max, alpha_max, wheel_max
 //      (through the omni kinematics), forward/backward passes inside the grip circle
 //   4. box filter of `smooth` s on the speed (jerk), caps eroded first
-// Extension over the Python: v0 > 0 starts the profile at that speed along the path
+// v0 > 0 starts the profile at that speed along the path
 // (re-timing a new plan while the robot is already moving).
 #pragma once
 

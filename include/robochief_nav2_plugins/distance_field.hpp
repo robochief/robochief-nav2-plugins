@@ -1,6 +1,9 @@
+// Copyright 2026 TU Dortmund University
+// SPDX-License-Identifier: Apache-2.0
+
 // Exact Euclidean distance (m) from every costmap cell to the nearest lethal cell
 // (Felzenszwalb & Huttenlocher, two 1-D passes, O(cells)). Shared by the SplinePlanner
-// (route clearance, like grid_planner's KD-tree distance) and the TrajectoryController
+// (route clearance) and the TrajectoryController
 // (avoidance), so both use the robot's real clearance rather than inflation-cost tuning.
 #pragma once
 
